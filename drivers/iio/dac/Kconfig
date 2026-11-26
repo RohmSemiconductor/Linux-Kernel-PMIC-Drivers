@@ -429,12 +429,18 @@ config AD8801
 	  ad8801.
 
 config BD79703
-	tristate "ROHM Semiconductor BD79703 DAC driver"
+	tristate "ROHM Semiconductor BD797xx DAC driver"
 	depends on SPI
 	select REGMAP_SPI
 	help
-	  Say yes here to build support for ROHM Semiconductor BD79703 Digital
-	  to Analog Converter (DAC).
+	  Say yes here to build support for a few ROHM Semiconductor Digital to
+	  Analog Converters (DAC).
+
+	  | 8-bit   |  10-bit | channels | voltage ranges |
+	  | BD79700 | BD79710 |    2     |  1 (VCC)       |
+	  | BD79701 | BD79711 |    3     |  1 (VCC)       |
+	  | BD79702 | BD79712 |    4     |  2 (VFS, VCC)  |
+	  | BD79703 | BD79713 |    6     |  2 (VFS, VCC)  |
 
 config CIO_DAC
 	tristate "Measurement Computing CIO-DAC IIO driver"

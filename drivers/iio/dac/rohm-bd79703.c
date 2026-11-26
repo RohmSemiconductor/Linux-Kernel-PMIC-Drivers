@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-only
 /*
- * BD79703 ROHM Digital to Analog converter
+ * Driver for the ROHM BD79703 and similar Digital to Analog converters.
  *
  * Copyright (c) 2024, ROHM Semiconductor.
  */
@@ -16,6 +16,8 @@
 #define BD79703_MAX_REGISTER 0xf
 #define BD79703_DAC_BITS 8
 #define BD79703_REG_OUT_ALL GENMASK(2, 0)
+
+#define BD7971X_DAC_BITS 10
 
 /*
  * The BD79703 uses 12-bit SPI commands. First four bits (high bits) define
@@ -38,11 +40,27 @@ static const struct regmap_config bd79703_regmap_config = {
 	.cache_type = REGCACHE_MAPLE,
 };
 
+/* The BD7971X uses 16-bit data transfers. Four high bits define the channel
+ * and following 10 bits define the DAC word. Two last bits must be zero.
+ *
+ * Let's try having the 4 channel-bits as an address and following bits as data
+ */
+static const struct regmap_config bd7971x_regmap_config = {
+	.reg_bits = 4,
+	.val_bits = 12,
+	.max_register = BD79703_MAX_REGISTER,
+	.cache_type = REGCACHE_MAPLE,
+};
+
 /* Static, IC type specific data for different variants */
 struct bd7970x_chip_data {
 	const char *name;
+	const struct regmap_config *regmap_conf;
 	const struct iio_chan_spec *channels;
 	int num_channels;
+	unsigned int num_bits;
+	unsigned int l_shift; /* BD7971x have DAC word shifted by 2 */
+
 	/*
 	 * Some ICs use VFS-pin for full-scale voltage for first N channels.
 	 * We need to know these channels to get correct scale
@@ -72,7 +90,7 @@ static int bd79703_read_raw(struct iio_dev *idev,
 	else
 		*val = data->vcc_mv;
 
-	*val2 = BD79703_DAC_BITS;
+	*val2 = data->cd->num_bits;
 
 	return IIO_VAL_FRACTIONAL_LOG2;
 }
@@ -82,14 +100,17 @@ static int bd79703_write_raw(struct iio_dev *idev,
 			     int val2, long mask)
 {
 	struct bd79703_data *data = iio_priv(idev);
+	unsigned int tmp = val;
 
 	if (mask != IIO_CHAN_INFO_RAW)
 		return -EINVAL;
 
-	if (val < 0 || val >= 1 << BD79703_DAC_BITS)
+	if (tmp >= 1 << data->cd->num_bits)
 		return -EINVAL;
 
-	return regmap_write(data->regmap, chan->address, val);
+	tmp <<= data->cd->l_shift;
+
+	return regmap_write(data->regmap, chan->address, tmp);
 };
 
 static const struct iio_info bd79703_info = {
@@ -156,30 +177,84 @@ static const struct iio_chan_spec bd79703_channels[] = {
 
 static const struct bd7970x_chip_data bd79700_chip_data = {
 	.name = "bd79700",
+	.regmap_conf = &bd79703_regmap_config,
 	.channels = bd79700_channels,
 	.num_channels = ARRAY_SIZE(bd79700_channels),
 	.num_vfs_chan = 0,
+	.num_bits = BD79703_DAC_BITS,
 };
 
 static const struct bd7970x_chip_data bd79701_chip_data = {
 	.name = "bd79701",
+	.regmap_conf = &bd79703_regmap_config,
 	.channels = bd79701_channels,
 	.num_channels = ARRAY_SIZE(bd79701_channels),
 	.num_vfs_chan = 0,
+	.num_bits = BD79703_DAC_BITS,
 };
 
 static const struct bd7970x_chip_data bd79702_chip_data = {
 	.name = "bd79702",
+	.regmap_conf = &bd79703_regmap_config,
 	.channels = bd79702_channels,
 	.num_channels = ARRAY_SIZE(bd79702_channels),
 	.num_vfs_chan = 2,
+	.num_bits = BD79703_DAC_BITS,
 };
 
 static const struct bd7970x_chip_data bd79703_chip_data = {
 	.name = "bd79703",
+	.regmap_conf = &bd79703_regmap_config,
 	.channels = bd79703_channels,
 	.num_channels = ARRAY_SIZE(bd79703_channels),
 	.num_vfs_chan = 3,
+	.num_bits = BD79703_DAC_BITS,
+};
+
+/*
+ * The BD7971[0,3] have same amount of channels as BD7970[0,3]. Also the SPI
+ * command number for 'set DAC and output fir channel N' is same, although
+ * bits where the value is placed differ. We can still use the same channel
+ * config and only provide a different regmap config.
+ */
+static const struct bd7970x_chip_data bd79710_chip_data = {
+	.name = "bd79710",
+	.regmap_conf = &bd7971x_regmap_config,
+	.channels = bd79700_channels,
+	.num_channels = ARRAY_SIZE(bd79700_channels),
+	.num_vfs_chan = 0,
+	.num_bits = BD7971X_DAC_BITS,
+	.l_shift = 2,
+};
+
+static const struct bd7970x_chip_data bd79711_chip_data = {
+	.name = "bd79711",
+	.regmap_conf = &bd7971x_regmap_config,
+	.channels = bd79701_channels,
+	.num_channels = ARRAY_SIZE(bd79701_channels),
+	.num_vfs_chan = 0,
+	.num_bits = BD7971X_DAC_BITS,
+	.l_shift = 2,
+};
+
+static const struct bd7970x_chip_data bd79712_chip_data = {
+	.name = "bd79712",
+	.regmap_conf = &bd7971x_regmap_config,
+	.channels = bd79702_channels,
+	.num_channels = ARRAY_SIZE(bd79702_channels),
+	.num_vfs_chan = 2,
+	.num_bits = BD7971X_DAC_BITS,
+	.l_shift = 2,
+};
+
+static const struct bd7970x_chip_data bd79713_chip_data = {
+	.name = "bd79713",
+	.regmap_conf = &bd7971x_regmap_config,
+	.channels = bd79703_channels,
+	.num_channels = ARRAY_SIZE(bd79703_channels),
+	.num_vfs_chan = 3,
+	.num_bits = BD7971X_DAC_BITS,
+	.l_shift = 2,
 };
 
 static int bd79703_probe(struct spi_device *spi)
@@ -200,7 +275,7 @@ static int bd79703_probe(struct spi_device *spi)
 
 	data = iio_priv(idev);
 
-	data->regmap = devm_regmap_init_spi(spi, &bd79703_regmap_config);
+	data->regmap = devm_regmap_init_spi(spi, cd->regmap_conf);
 	if (IS_ERR(data->regmap))
 		return dev_err_probe(dev, PTR_ERR(data->regmap),
 				     "Failed to initialize Regmap\n");
@@ -247,6 +322,10 @@ static const struct spi_device_id bd79703_id[] = {
 	{ .name = "bd79701", .driver_data = (kernel_ulong_t)&bd79701_chip_data },
 	{ .name = "bd79702", .driver_data = (kernel_ulong_t)&bd79702_chip_data },
 	{ .name = "bd79703", .driver_data = (kernel_ulong_t)&bd79703_chip_data },
+	{ .name = "bd79710", .driver_data = (kernel_ulong_t)&bd79710_chip_data },
+	{ .name = "bd79711", .driver_data = (kernel_ulong_t)&bd79711_chip_data },
+	{ .name = "bd79712", .driver_data = (kernel_ulong_t)&bd79712_chip_data },
+	{ .name = "bd79713", .driver_data = (kernel_ulong_t)&bd79713_chip_data },
 	{ }
 };
 MODULE_DEVICE_TABLE(spi, bd79703_id);
@@ -256,6 +335,10 @@ static const struct of_device_id bd79703_of_match[] = {
 	{ .compatible = "rohm,bd79701", .data = &bd79701_chip_data },
 	{ .compatible = "rohm,bd79702", .data = &bd79702_chip_data },
 	{ .compatible = "rohm,bd79703", .data = &bd79703_chip_data },
+	{ .compatible = "rohm,bd79710", .data = &bd79710_chip_data },
+	{ .compatible = "rohm,bd79711", .data = &bd79711_chip_data },
+	{ .compatible = "rohm,bd79712", .data = &bd79712_chip_data },
+	{ .compatible = "rohm,bd79713", .data = &bd79713_chip_data },
 	{ }
 };
 MODULE_DEVICE_TABLE(of, bd79703_of_match);
@@ -271,5 +354,5 @@ static struct spi_driver bd79703_driver = {
 module_spi_driver(bd79703_driver);
 
 MODULE_AUTHOR("Matti Vaittinen <mazziesaccount@gmail.com>");
-MODULE_DESCRIPTION("ROHM BD79703 DAC driver");
+MODULE_DESCRIPTION("Driver for ROHM BD79703 DAC et al.");
 MODULE_LICENSE("GPL");
