@@ -5,18 +5,24 @@
 $id: http://devicetree.org/schemas/iio/dac/rohm,bd79703.yaml#
 $schema: http://devicetree.org/meta-schemas/core.yaml#
 
-title: ROHM BD79700, BD79701, BD79702 and BD79703 DACs
+title: ROHM BD7970x, and BD7971x DACs
 
 maintainers:
   - Matti Vaittinen <mazziesaccount@gmail.com>
 
 description: |
-  The ROHM BD7970[0,1,2,3] are 8-bit DACs. The BD79700 has 2 channels,
-  BD79701 3 channels, BD79702 4 channels and BD79703 has 6 channels.
-  Datasheets for BD79702 and BD79703 can be found from
-  https://fscdn.rohm.com/en/products/databook/datasheet/ic/data_converter/dac/bd79702fv-lb_bd79703fv-lb-e.pdf
-  and for the BD79700 and the BD79701 from
-  https://fscdn.rohm.com/en/products/databook/datasheet/ic/data_converter/dac/bd79700fvm-lb_bd79701fvm-lb-e.pdf
+  The ROHM BD7970[0-3] are 8-bit DACs and BD7971[0-3] are 10-bit DACs. The
+  BD797x0 has 2 channels, BD797x1 3 channels, BD797x2 4 channels and BD797x3
+  has 6 channels.
+  Datasheets:
+   - BD79702 and BD79703
+     https://fscdn.rohm.com/en/products/databook/datasheet/ic/data_converter/dac/bd79702fv-lb_bd79703fv-lb-e.pdf
+   - BD79700 and BD79701
+     https://fscdn.rohm.com/en/products/databook/datasheet/ic/data_converter/dac/bd79700fvm-lb_bd79701fvm-lb-e.pdf
+   - BD79710 and BD79711
+     https://fscdn.rohm.com/en/products/databook/datasheet/ic/data_converter/dac/bd7971xfvm-lb-e.pdf
+   - BD79712 and BD79713
+     https://fscdn.rohm.com/en/products/databook/datasheet/ic/data_converter/dac/bd7971xfv-lb-e.pdf
 
 properties:
   compatible:
@@ -25,6 +31,10 @@ properties:
       - rohm,bd79701
       - rohm,bd79702
       - rohm,bd79703
+      - rohm,bd79710
+      - rohm,bd79711
+      - rohm,bd79712
+      - rohm,bd79713
 
   reg:
     maxItems: 1
@@ -35,14 +45,14 @@ properties:
   vfs-supply:
     description:
       The regulator to use as a full scale voltage for outputs AO1 and AO2
-      on BD79702, and for AO1, AO2, and AO3 on the BD79703. The voltage
-      should be between 2.7V .. VCC. Not present on BD79700 and BD79701.
+      on BD797x2, and for AO1, AO2, and AO3 on the BD797x3. The voltage
+      should be between 2.7V .. VCC. Not present on BD797x0 and BD797x1.
 
   vcc-supply:
     description:
       The regulator supplying the operating voltage. Should be between
-      2.7V ... 5.5V. Is used also as a Vfs for all outputs on BD79700 and
-      BD79701, for AO3 and AO4 on BD79702, and AO4, AO5, and AO6 on BD79703.
+      2.7V ... 5.5V. Is used also as a Vfs for all outputs on BD797x0 and
+      BD797x1, for AO3 and AO4 on BD797x2, and AO4, AO5, and AO6 on BD797x3.
 
 required:
   - compatible
@@ -57,6 +67,8 @@ if:
         enum:
           - rohm,bd79702
           - rohm,bd79703
+          - rohm,bd79712
+          - rohm,bd79713
 then:
   required:
     - vfs-supply
