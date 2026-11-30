@@ -38,14 +38,6 @@ static const struct regmap_config bd79703_regmap_config = {
 	.cache_type = REGCACHE_MAPLE,
 };
 
-/* Dynamic driver private data */
-struct bd79703_data {
-	struct regmap *regmap;
-	int vcc_mv;
-	int vfs_mv;
-	unsigned int num_vfs_chan;
-};
-
 /* Static, IC type specific data for different variants */
 struct bd7970x_chip_data {
 	const char *name;
@@ -58,6 +50,14 @@ struct bd7970x_chip_data {
 	unsigned int num_vfs_chan;
 };
 
+/* Dynamic driver private data */
+struct bd79703_data {
+	struct regmap *regmap;
+	const struct bd7970x_chip_data *cd;
+	int vcc_mv;
+	int vfs_mv;
+};
+
 static int bd79703_read_raw(struct iio_dev *idev,
 			    struct iio_chan_spec const *chan, int *val,
 			    int *val2, long mask)
@@ -67,7 +67,7 @@ static int bd79703_read_raw(struct iio_dev *idev,
 	if (mask != IIO_CHAN_INFO_SCALE)
 		return -EINVAL;
 
-	if (data->num_vfs_chan > chan->channel)
+	if (data->cd->num_vfs_chan > chan->channel)
 		*val = data->vfs_mv;
 	else
 		*val = data->vcc_mv;
@@ -224,8 +224,9 @@ static int bd79703_probe(struct spi_device *spi)
 			return dev_err_probe(dev, ret, "Failed to get Vfs\n");
 
 		data->vfs_mv = ret / 1000;
-		data->num_vfs_chan = cd->num_vfs_chan;
 	}
+
+	data->cd = cd;
 
 	idev->channels = cd->channels;
 	idev->num_channels = cd->num_channels;
