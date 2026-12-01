@@ -16,7 +16,7 @@ to upstream the Linux drivers for some of our power components.
 | [BD71837](BD718XX) PMIC                   | Fully upstreamed        |                           |
 | [BD71847](BD718XX) PMIC                   | Fully upstreamed        |                           |
 | [BD71850](BD718XX) PMIC                   | Fully upstreamed        |                           |
-| [BD71879 PMICs](BD71879) PMIC             | Upstream                | ROHM extensions available |
+| [BD71879](BD71879) PMIC                   | Upstream                | ROHM extensions available |
 | [BD72720 / BD73900](BD72720) PMIC         | Upstream                | ROHM extensions available |
 | [BD96801](BD96801) Scalable PMIC          | Upstream                | ROHM extensions available |
 | [BD96802](BD96802) Scalable PMIC          | Upstream                | Development version for study |
