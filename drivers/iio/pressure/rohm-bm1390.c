@@ -56,6 +56,7 @@
 #define BM1390_REG_FIFO_LVL		0x18
 #define BM1390_MASK_FIFO_LVL		GENMASK(2, 0)
 #define BM1390_REG_STATUS		0x19
+#define BM1390_MASK_STATUS_DRDY		BIT(0)
 #define BM1390_REG_PRESSURE_BASE	0x1a
 #define BM1390_REG_TEMP_HI		0x1d
 #define BM1390_REG_TEMP_LO		0x1e
@@ -628,18 +629,26 @@ static bool bm1390_handle_trigger(struct iio_dev *idev)
 	struct bm1390_data *data = iio_priv(idev);
 	int ret, status;
 
-	/* DRDY is acked by reading status reg */
-	ret = regmap_read(data->regmap, BM1390_REG_STATUS, &status);
-	if (ret || !status)
-		return false;
+	if (!iio_validate_own_trigger(idev, idev->trig)) {
+	/*
+	 * DRDY is acked by reading status reg. If we use out own trigger, then
+	 * this is done at the device-IRQ and we can just skip it.
+	 */
+		ret = regmap_read(data->regmap, BM1390_REG_STATUS, &status);
+		if (ret)
+			return true;
 
-	dev_dbg(data->dev, "DRDY trig status 0x%x\n", status);
+		if (!(status & BM1390_MASK_STATUS_DRDY))
+			return false;
+
+		dev_dbg(data->dev, "DRDY trig status 0x%x\n", status);
+	}
 
 	if (test_bit(BM1390_CHAN_PRESSURE, idev->active_scan_mask)) {
 		ret = bm1390_pressure_read(data, &data->buf.pressure);
 		if (ret) {
 			dev_warn(data->dev, "sample read failed %d\n", ret);
-			return false;
+			return true;
 		}
 	}
 
@@ -662,12 +671,13 @@ static irqreturn_t bm1390_trigger_handler(int irq, void *p)
 {
 	struct iio_poll_func *pf = p;
 	struct iio_dev *idev = pf->indio_dev;
-	bool result;
 
-	result = bm1390_handle_trigger(idev);
+	if (!bm1390_handle_trigger(idev))
+		return IRQ_NONE;
+
 	iio_trigger_notify_done(idev->trig);
 
-	return IRQ_RETVAL(result);
+	return IRQ_HANDLED;
 }
 
 /* Get timestamps and wake the thread if we need to read data */
@@ -692,6 +702,16 @@ static irqreturn_t bm1390_irq_thread_handler(int irq, void *private)
 	guard(mutex)(&data->mutex);
 
 	if (data->trigger_enabled) {
+		int ret, status;
+
+		/*
+		 * ACK the IRQ and ensure we have data available. Return
+		 * IRQ_NONE to prevent IRQ storm if this fails.
+		 */
+		ret = regmap_read(data->regmap, BM1390_REG_STATUS, &status);
+		if (ret || !(status & BM1390_MASK_STATUS_DRDY))
+			return IRQ_NONE;
+
 		iio_trigger_poll_nested(data->trig);
 		return IRQ_HANDLED;
 	}
